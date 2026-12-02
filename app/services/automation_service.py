@@ -1,4 +1,4 @@
-"""Functional automation workflow: lead scoring, welcome reply, email/webhook dispatch, and activity logging."""
+"""Functional automation workflow: lead scoring, welcome reply, HTTPS/SMTP email, webhook, and activity logging."""
 
 from __future__ import annotations
 
@@ -46,8 +46,8 @@ def score_and_classify_lead(
     return score, priority
 
 
-def _send_smtp_notification(lead: dict[str, Any], welcome_text: str) -> dict[str, Any]:
-    """Send a real SMTP email notification if configured; otherwise run a logged simulation."""
+def _send_email_notification(lead: dict[str, Any], welcome_text: str) -> dict[str, Any]:
+    """Send email via Resend/Brevo HTTPS API (cloud-friendly), SMTP (local), or logged simulation."""
     subject = f"[Codenixia Lead - {lead['priority']}] {lead['full_name']} ({lead['service_interest']})"
     body = (
         f"New lead captured in Codenixia AI Business Assistant\n"
@@ -63,12 +63,95 @@ def _send_smtp_notification(lead: dict[str, Any], welcome_text: str) -> dict[str
         f"Auto-generated Welcome Reply Sent to User:\n{welcome_text}\n"
     )
 
-    if not settings.smtp_configured:
+    # 1. Resend HTTPS API (works on Render Free Tier)
+    if settings.resend_api_key and settings.admin_notify_email:
+        try:
+            resp = requests.post(
+                "https://api.resend.com/emails",
+                headers={
+                    "Authorization": f"Bearer {settings.resend_api_key}",
+                    "Content-Type": "application/json",
+                },
+                json={
+                    "from": "Codenixia Assistant <onboarding@resend.dev>",
+                    "to": [settings.admin_notify_email],
+                    "subject": subject,
+                    "text": body,
+                },
+                timeout=15,
+            )
+            if resp.status_code < 300:
+                return {
+                    "status": "success",
+                    "channel": "email_resend",
+                    "summary": f"Sent Resend email alert to {settings.admin_notify_email} for {lead['full_name']}.",
+                    "payload": {"recipient": settings.admin_notify_email, "subject": subject},
+                }
+            return {
+                "status": "failed",
+                "channel": "email_resend",
+                "summary": f"Resend API failed (HTTP {resp.status_code}) for {lead['full_name']}.",
+                "payload": {"error": resp.text[:250]},
+            }
+        except Exception as exc:
+            return {
+                "status": "failed",
+                "channel": "email_resend",
+                "summary": f"Resend request failed for {lead['full_name']}: {type(exc).__name__}",
+                "payload": {"error": str(exc)[:250]},
+            }
+
+    # 2. Brevo HTTPS API (works on Render Free Tier)
+    if settings.brevo_api_key and settings.admin_notify_email:
+        sender_email = settings.smtp_from_email or settings.smtp_username or settings.admin_notify_email
+        try:
+            resp = requests.post(
+                "https://api.brevo.com/v3/smtp/email",
+                headers={
+                    "api-key": settings.brevo_api_key,
+                    "Content-Type": "application/json",
+                },
+                json={
+                    "sender": {"name": "Codenixia Assistant", "email": sender_email},
+                    "to": [{"email": settings.admin_notify_email}],
+                    "subject": subject,
+                    "textContent": body,
+                },
+                timeout=15,
+            )
+            if resp.status_code < 300:
+                return {
+                    "status": "success",
+                    "channel": "email_brevo",
+                    "summary": f"Sent Brevo email alert to {settings.admin_notify_email} for {lead['full_name']}.",
+                    "payload": {"recipient": settings.admin_notify_email, "subject": subject},
+                }
+            return {
+                "status": "failed",
+                "channel": "email_brevo",
+                "summary": f"Brevo API failed (HTTP {resp.status_code}) for {lead['full_name']}.",
+                "payload": {"error": resp.text[:250]},
+            }
+        except Exception as exc:
+            return {
+                "status": "failed",
+                "channel": "email_brevo",
+                "summary": f"Brevo request failed for {lead['full_name']}: {type(exc).__name__}",
+                "payload": {"error": str(exc)[:250]},
+            }
+
+    # 3. Standard SMTP (for local development or paid servers)
+    if not (
+        settings.smtp_host.strip()
+        and settings.smtp_username.strip()
+        and settings.smtp_password.strip()
+        and settings.admin_notify_email.strip()
+    ):
         return {
             "status": "simulated",
             "channel": "email_smtp",
             "summary": (
-                f"Simulated admin email notification (SMTP credentials not set) "
+                f"Simulated admin email notification (no email credentials set) "
                 f"for {lead['full_name']} [{lead['priority']} priority, score {lead['lead_score']}]."
             ),
             "payload": {
@@ -95,10 +178,7 @@ def _send_smtp_notification(lead: dict[str, Any], welcome_text: str) -> dict[str
             "status": "success",
             "channel": "email_smtp",
             "summary": f"Sent SMTP lead alert to {settings.admin_notify_email} for {lead['full_name']}.",
-            "payload": {
-                "recipient": settings.admin_notify_email,
-                "subject": subject,
-            },
+            "payload": {"recipient": settings.admin_notify_email, "subject": subject},
         }
     except Exception as exc:
         return {
@@ -110,7 +190,6 @@ def _send_smtp_notification(lead: dict[str, Any], welcome_text: str) -> dict[str
 
 
 def _send_webhook_notification(lead: dict[str, Any]) -> dict[str, Any] | None:
-    """Optionally POST lead payload to a configured webhook (e.g., Slack, Discord, n8n)."""
     if not settings.automation_webhook_url:
         return None
     payload = {
@@ -153,7 +232,6 @@ def run_lead_automation_workflow(
     """Execute the multi-step lead onboarding automation and persist observable logs."""
     executed_steps: list[dict[str, Any]] = []
 
-    # Step 1: Log automatic qualification & priority routing
     qual_log = db.create_automation_log(
         lead_id=lead["id"],
         trigger_event=trigger_event,
@@ -172,7 +250,6 @@ def run_lead_automation_workflow(
     )
     executed_steps.append(qual_log)
 
-    # Step 2: Generate automatic welcome / confirmation response
     welcome = generate_lead_welcome_message(lead)
     welcome_log = db.create_automation_log(
         lead_id=lead["id"],
@@ -185,8 +262,7 @@ def run_lead_automation_workflow(
     )
     executed_steps.append(welcome_log)
 
-    # Step 3: Send admin email notification (live SMTP or clearly labeled simulation)
-    email_result = _send_smtp_notification(lead, welcome["message"])
+    email_result = _send_email_notification(lead, welcome["message"])
     email_log = db.create_automation_log(
         lead_id=lead["id"],
         trigger_event=trigger_event,
@@ -198,7 +274,6 @@ def run_lead_automation_workflow(
     )
     executed_steps.append(email_log)
 
-    # Step 4: Optional external webhook notification
     webhook_result = _send_webhook_notification(lead)
     if webhook_result:
         webhook_log = db.create_automation_log(

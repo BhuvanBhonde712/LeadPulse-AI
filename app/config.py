@@ -37,7 +37,9 @@ class Settings:
     # Admin authentication
     admin_password: str
     session_secret: str
-    # Automation (SMTP + optional webhook)
+    # Automation (HTTPS Email APIs + SMTP + optional webhook)
+    resend_api_key: str
+    brevo_api_key: str
     smtp_host: str
     smtp_port: int
     smtp_username: str
@@ -71,12 +73,14 @@ class Settings:
 
     @property
     def smtp_configured(self) -> bool:
-        return bool(
+        has_https_email = bool((self.resend_api_key or self.brevo_api_key) and self.admin_notify_email.strip())
+        has_smtp = bool(
             self.smtp_host.strip()
             and self.smtp_username.strip()
             and self.smtp_password.strip()
             and self.admin_notify_email.strip()
         )
+        return has_https_email or has_smtp
 
 
 def load_settings() -> Settings:
@@ -90,7 +94,6 @@ def load_settings() -> Settings:
 
     raw_groq = os.getenv("GROQ_API_KEY", "").strip()
     raw_gemini = os.getenv("GEMINI_API_KEY", "").strip()
-    # Auto-detect if a Groq key (gsk_...) was placed in GEMINI_API_KEY
     if not raw_groq and raw_gemini.startswith("gsk_"):
         raw_groq = raw_gemini
         raw_gemini = ""
@@ -101,7 +104,7 @@ def load_settings() -> Settings:
         host=os.getenv("HOST", "0.0.0.0"),
         port=int(os.getenv("PORT", "8000")),
         groq_api_key=raw_groq,
-        groq_model=os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile").strip(),
+        groq_model=os.getenv("GROQ_MODEL", "openai/gpt-oss-120b").strip(),
         gemini_api_key=raw_gemini,
         gemini_model=os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip(),
         allow_demo_fallback=_as_bool(os.getenv("ALLOW_DEMO_FALLBACK", "true"), True),
@@ -109,6 +112,8 @@ def load_settings() -> Settings:
         sqlite_path=sqlite_path,
         admin_password=os.getenv("ADMIN_PASSWORD", "codenixia-demo-admin").strip(),
         session_secret=session_secret,
+        resend_api_key=os.getenv("RESEND_API_KEY", "").strip(),
+        brevo_api_key=os.getenv("BREVO_API_KEY", "").strip(),
         smtp_host=os.getenv("SMTP_HOST", "").strip(),
         smtp_port=int(os.getenv("SMTP_PORT", "587")),
         smtp_username=os.getenv("SMTP_USERNAME", "").strip(),
