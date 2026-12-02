@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin Dashboard — {{ app_name }}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="/static/css/styles.css" />
+</head>
+<body class="bg-slate-100 text-slate-900 antialiased min-h-screen flex">
+  <!-- Left Sidebar -->
+  <aside class="hidden lg:flex lg:flex-col w-64 bg-slate-950 text-slate-200 border-r border-slate-800 shrink-0">
+    <div class="h-16 px-6 flex items-center gap-3 border-b border-slate-800">
+      <div class="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center font-bold text-sm">
+        CX
+      </div>
+      <div>
+        <div class="font-semibold text-sm text-white leading-tight">Codenixia CRM</div>
+        <div class="text-[11px] text-slate-400">Automation Console</div>
+      </div>
+    </div>
+
+    <nav class="flex-1 p-4 space-y-1 text-sm">
+      <button data-tab="leads" class="nav-tab w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-indigo-600 text-white font-medium transition">
+        <span>Leads Pipeline</span>
+        <span id="nav-leads-badge" class="text-xs px-2 py-0.5 rounded-full bg-white/20">0</span>
+      </button>
+      <button data-tab="automations" class="nav-tab w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-slate-300 hover:bg-slate-800/80 font-medium transition">
+        <span>Automation Logs</span>
+        <span id="nav-auto-badge" class="text-xs px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">0</span>
+      </button>
+      <button data-tab="chats" class="nav-tab w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-slate-300 hover:bg-slate-800/80 font-medium transition">
+        <span>AI Chat History</span>
+        <span id="nav-chat-badge" class="text-xs px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">0</span>
+      </button>
+    </nav>
+
+    <!-- System Integration Status -->
+    <div class="p-4 m-4 rounded-xl bg-slate-900 border border-slate-800 space-y-2.5 text-xs">
+      <div class="font-semibold text-slate-300 uppercase tracking-wider text-[10px]">Runtime Status</div>
+      <div class="flex items-center justify-between">
+        <span class="text-slate-400">AI Engine</span>
+        <span class="font-medium {{ 'text-emerald-400' if ai_configured else 'text-amber-400' }}">
+          {{ 'Gemini Live' if ai_configured else 'Demo Fallback' }}
+        </span>
+      </div>
+      <div class="flex items-center justify-between">
+        <span class="text-slate-400">Email SMTP</span>
+        <span class="font-medium {{ 'text-emerald-400' if smtp_configured else 'text-amber-400' }}">
+          {{ 'Live SMTP' if smtp_configured else 'Simulated' }}
+        </span>
+      </div>
+      <div class="flex items-center justify-between">
+        <span class="text-slate-400">Storage</span>
+        <span class="font-medium text-indigo-300">{{ storage_engine }}</span>
+      </div>
+    </div>
+
+    <div class="p-4 border-t border-slate-800 space-y-2">
+      <a href="/" class="block w-full text-center text-xs font-medium py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 transition">
+        View Public Portal
+      </a>
+      <button id="logout-btn" type="button" class="w-full text-xs font-medium py-2 rounded-lg text-rose-300 hover:bg-rose-950/60 transition">
+        Sign Out
+      </button>
+    </div>
+  </aside>
+
+  <!-- Main Content Area -->
+  <div class="flex-1 flex flex-col min-w-0">
+    <!-- Top Bar -->
+    <header class="h-16 bg-white border-b border-slate-200 px-4 sm:px-8 flex items-center justify-between sticky top-0 z-20">
+      <div class="flex items-center gap-3">
+        <h1 class="text-base sm:text-lg font-bold text-slate-900">Business Automation Dashboard</h1>
+        <span class="hidden sm:inline-flex text-xs font-medium px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-100">
+          Live Sync
+        </span>
+      </div>
+
+      <div class="flex items-center gap-2.5">
+        <a href="/api/admin/leads/export.csv" class="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 transition">
+          Export CSV
+        </a>
+        <button id="refresh-btn" type="button" class="inline-flex items-center gap-1.5 text-xs font-semibold px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white transition shadow-xs">
+          Refresh Data
+        </button>
+        <button id="mobile-logout-btn" type="button" class="lg:hidden text-xs font-semibold px-3 py-2 rounded-lg bg-slate-900 text-white">
+          Sign Out
+        </button>
+      </div>
+    </header>
+
+    <!-- Mobile Tab Bar -->
+    <div class="lg:hidden bg-white border-b border-slate-200 px-4 py-2 flex gap-2 overflow-x-auto">
+      <button data-tab="leads" class="nav-tab text-xs font-semibold px-3 py-1.5 rounded-lg bg-indigo-600 text-white">Leads</button>
+      <button data-tab="automations" class="nav-tab text-xs font-semibold px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700">Automations</button>
+      <button data-tab="chats" class="nav-tab text-xs font-semibold px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700">AI Chats</button>
+    </div>
+
+    <main class="p-4 sm:p-8 space-y-6 max-w-7xl w-full mx-auto">
+      <!-- KPI Cards -->
+      <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
+          <div class="text-xs font-medium text-slate-500">Total Captured Leads</div>
+          <div id="kpi-total-leads" class="mt-2 text-3xl font-bold text-slate-900">0</div>
+          <div class="mt-1 text-xs text-slate-500">Persisted in {{ storage_engine }}</div>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
+          <div class="text-xs font-medium text-slate-500">High-Priority Leads</div>
+          <div id="kpi-high-priority" class="mt-2 text-3xl font-bold text-indigo-600">0</div>
+          <div class="mt-1 text-xs text-slate-500">Auto-scored &ge; 75 / 100</div>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
+          <div class="text-xs font-medium text-slate-500">Automations Executed</div>
+          <div id="kpi-automations" class="mt-2 text-3xl font-bold text-emerald-600">0</div>
+          <div id="kpi-success-rate" class="mt-1 text-xs text-slate-500">100% completion rate</div>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
+          <div class="text-xs font-medium text-slate-500">AI Assistant Queries</div>
+          <div id="kpi-chats" class="mt-2 text-3xl font-bold text-slate-900">0</div>
+          <div class="mt-1 text-xs text-slate-500">Logged across sessions</div>
+        </div>
+      </section>
+
+      <!-- Toast Notification -->
+      <div id="dashboard-toast" class="hidden rounded-xl border px-4 py-3 text-sm font-medium"></div>
+
+      <!-- TAB 1: LEADS PIPELINE -->
+      <section id="tab-leads" class="tab-panel bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+        <div class="p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 class="font-semibold text-slate-900">Captured Leads &amp; Pipeline</h2>
+            <p class="text-xs text-slate-500">Update lead stages, inspect full inquiry details, or re-trigger follow-up automation.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2.5">
+            <input
+              id="lead-search"
+              type="search"
+              placeholder="Search name, email, company..."
+              class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs w-56 focus:border-indigo-500"
+            />
+            <select id="lead-status-filter" class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs bg-white focus:border-indigo-500">
+              <option value="all">All Statuses</option>
+              <option value="new">New</option>
+              <option value="contacted">Contacted</option>
+              <option value="qualified">Qualified</option>
+              <option value="closed">Closed</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                <th class="py-3 px-5">Lead</th>
+                <th class="py-3 px-4">Service &amp; Budget</th>
+                <th class="py-3 px-4">Score / Priority</th>
+                <th class="py-3 px-4">Pipeline Stage</th>
+                <th class="py-3 px-4">Submitted</th>
+                <th class="py-3 px-5 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="leads-table-body" class="divide-y divide-slate-100 text-sm">
+              <tr>
+                <td colspan="6" class="py-10 text-center text-slate-400 text-sm">Loading leads...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- TAB 2: AUTOMATION EXECUTION LOGS -->
+      <section id="tab-automations" class="tab-panel hidden bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+        <div class="p-5 border-b border-slate-200">
+          <h2 class="font-semibold text-slate-900">Automation Workflow Activity Log</h2>
+          <p class="text-xs text-slate-500">Auditable trail of every qualification score, welcome reply, email alert, and webhook run.</p>
+        </div>
+        <div id="automation-logs-list" class="divide-y divide-slate-100">
+          <div class="p-8 text-center text-slate-400 text-sm">No automation runs recorded yet.</div>
+        </div>
+      </section>
+
+      <!-- TAB 3: AI CHAT LOGS -->
+      <section id="tab-chats" class="tab-panel hidden bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+        <div class="p-5 border-b border-slate-200">
+          <h2 class="font-semibold text-slate-900">AI Assistant Conversation Logs</h2>
+          <p class="text-xs text-slate-500">Inspect visitor queries, response latency, and whether Gemini Live or Demo Fallback handled each turn.</p>
+        </div>
+        <div id="chat-logs-list" class="divide-y divide-slate-100">
+          <div class="p-8 text-center text-slate-400 text-sm">No chat conversations recorded yet.</div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Lead Detail Modal -->
+  <div id="lead-modal" class="hidden fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-lg w-full overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        <h3 id="modal-lead-name" class="font-semibold text-slate-900">Lead Details</h3>
+        <button id="modal-close-btn" type="button" class="text-slate-400 hover:text-slate-700 text-lg leading-none">&times;</button>
+      </div>
+      <div id="modal-lead-body" class="p-6 space-y-3 text-sm text-slate-700"></div>
+      <div class="px-6 py-4 border-t border-slate-200 bg-slate-50 flex items-center justify-end gap-2">
+        <button id="modal-trigger-btn" type="button" class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold">
+          Re-run Follow-up Automation
+        </button>
+        <button id="modal-done-btn" type="button" class="px-4 py-2 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-semibold">
+          Close
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/js/dashboard.js"></script>
+</body>
+</html>

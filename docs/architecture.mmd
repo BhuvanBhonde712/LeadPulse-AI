@@ -1,0 +1,36 @@
+flowchart LR
+    subgraph Client["Browser / User Interfaces"]
+        U["Visitor Browser\nPublic Portal (/)"]
+        A["Admin Browser\nAdmin Console (/admin)"]
+    end
+
+    subgraph App["FastAPI Application (Uvicorn ASGI)"]
+        R["HTTP Routes & Validation\napp/main.py + app/schemas.py"]
+        Auth["Signed Cookie Auth\napp/auth.py (HMAC-SHA256)"]
+        AI["AI Service\napp/services/ai_service.py\n+ app/knowledge_base.py"]
+        Auto["Automation Engine\napp/services/automation_service.py"]
+        DBLayer["Database Layer\napp/database.py"]
+    end
+
+    subgraph External["External Integrations & Storage"]
+        Gemini["Google Gemini API\n(google-genai SDK)"]
+        SMTP["SMTP Email / Webhook\n(Live or Logged Simulation)"]
+        Store[("SQLite (Local)\nor PostgreSQL (Cloud)")]
+    end
+
+    U -->|"POST /api/chat"| R
+    U -->|"POST /api/leads"| R
+    A -->|"POST /api/admin/login\nGET /api/admin/overview"| Auth
+    Auth --> R
+
+    R --> AI
+    AI -->|"Grounded Prompt"| Gemini
+    AI -->|"Chat Log"| DBLayer
+
+    R -->|"Validated Lead"| DBLayer
+    R -->|"Trigger Workflow"| Auto
+    Auto -->|"Welcome Reply"| AI
+    Auto -->|"Email Alert / Webhook"| SMTP
+    Auto -->|"Audit Trail"| DBLayer
+
+    DBLayer <--> Store

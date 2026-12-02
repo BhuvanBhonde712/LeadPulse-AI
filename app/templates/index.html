@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{{ app_name }} — AI & Automation Portal</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="/static/css/styles.css" />
+</head>
+<body class="bg-slate-50 text-slate-900 antialiased min-h-screen flex flex-col">
+  <!-- Top Navigation -->
+  <header class="sticky top-0 z-30 bg-white/90 backdrop-blur border-b border-slate-200">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+      <a href="/" class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-bold shadow-sm">
+          CX
+        </div>
+        <div>
+          <span class="font-semibold text-slate-900 tracking-tight block leading-none">Codenixia</span>
+          <span class="text-xs text-slate-500">AI Business Automation</span>
+        </div>
+      </a>
+
+      <nav class="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600">
+        <a href="#assistant" class="hover:text-indigo-600 transition">AI Assistant</a>
+        <a href="#lead-capture" class="hover:text-indigo-600 transition">Request Consultation</a>
+        <a href="/docs" target="_blank" rel="noopener" class="hover:text-indigo-600 transition">API Docs</a>
+      </nav>
+
+      <div class="flex items-center gap-3">
+        {% if ai_configured %}
+        <span class="hidden sm:inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+          <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+          Gemini Live ({{ gemini_model }})
+        </span>
+        {% else %}
+        <span class="hidden sm:inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
+          <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+          Demo Fallback Mode
+        </span>
+        {% endif %}
+        <a href="/admin" class="inline-flex items-center gap-1.5 text-sm font-medium px-3.5 py-2 rounded-lg bg-slate-900 text-white hover:bg-slate-800 transition shadow-sm">
+          Admin Dashboard
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <!-- Hero Banner -->
+  <section class="bg-gradient-to-b from-white to-slate-50 border-b border-slate-200/80">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 lg:py-14">
+      <div class="max-w-3xl">
+        <span class="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-indigo-700 bg-indigo-50 border border-indigo-100 px-3 py-1 rounded-full mb-4">
+          Round-1 AI &amp; Automation MVP
+        </span>
+        <h1 class="text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-slate-900 leading-tight">
+          Instant AI Answers. Automated Lead Qualification.
+        </h1>
+        <p class="mt-4 text-base sm:text-lg text-slate-600 leading-relaxed">
+          Ask our Gemini-powered assistant about Codenixia's AI automation services, engineering tracks, or pricing — or submit an inquiry to trigger our live lead scoring, welcome reply, and notification pipeline.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Main Workspace: Split AI Assistant + Lead Capture Form -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-10">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+      <!-- Left: AI Business Assistant -->
+      <section id="assistant" class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col overflow-hidden">
+        <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50/70">
+          <div class="flex items-center gap-3">
+            <div class="w-9 h-9 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center font-semibold text-sm">
+              AI
+            </div>
+            <div>
+              <h2 class="font-semibold text-slate-900 text-sm sm:text-base">Codenixia AI Business Assistant</h2>
+              <p class="text-xs text-slate-500">Grounded on services, courses, pricing, and onboarding</p>
+            </div>
+          </div>
+          <button id="clear-chat-btn" type="button" class="text-xs font-medium text-slate-500 hover:text-slate-800 px-2.5 py-1.5 rounded-md hover:bg-slate-200/60 transition">
+            Reset Chat
+          </button>
+        </div>
+
+        <!-- Quick Prompts -->
+        <div class="px-5 py-3 border-b border-slate-100 bg-white flex flex-wrap gap-2">
+          <button type="button" class="quick-prompt text-xs px-3 py-1.5 rounded-full bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 transition font-medium">
+            What services does Codenixia offer?
+          </button>
+          <button type="button" class="quick-prompt text-xs px-3 py-1.5 rounded-full bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 transition font-medium">
+            Tell me about the AI &amp; LLM training track
+          </button>
+          <button type="button" class="quick-prompt text-xs px-3 py-1.5 rounded-full bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 transition font-medium">
+            What is the starting pricing?
+          </button>
+        </div>
+
+        <!-- Chat Messages -->
+        <div id="chat-messages" class="p-5 space-y-4 h-[430px] overflow-y-auto custom-scroll bg-slate-50/40" aria-live="polite">
+          <div class="flex items-start gap-3">
+            <div class="w-8 h-8 rounded-full bg-indigo-600 text-white flex items-center justify-center text-xs font-semibold shrink-0">
+              AI
+            </div>
+            <div class="bg-white border border-slate-200 rounded-2xl rounded-tl-sm px-4 py-3 text-sm text-slate-700 shadow-xs max-w-[85%]">
+              <p>Hello! I'm the Codenixia AI Assistant. Ask me about our AI chatbots, workflow automation services, or 6–8 week engineering bootcamps.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Chat Notice Banner (for demo fallback or errors) -->
+        <div id="chat-notice" class="hidden px-5 py-2 text-xs bg-amber-50 text-amber-800 border-t border-amber-200"></div>
+
+        <!-- Chat Composer -->
+        <form id="chat-form" class="p-4 border-t border-slate-200 bg-white flex items-center gap-2.5">
+          <label for="chat-input" class="sr-only">Ask a question</label>
+          <input
+            id="chat-input"
+            type="text"
+            placeholder="Ask about services, courses, pricing, or timelines..."
+            autocomplete="off"
+            required
+            maxlength="1500"
+            class="flex-1 rounded-xl border border-slate-300 px-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500"
+          />
+          <button
+            id="chat-submit-btn"
+            type="submit"
+            class="px-4 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 disabled:opacity-50 transition shadow-sm"
+          >
+            Send
+          </button>
+        </form>
+      </section>
+
+      <!-- Right: Lead Capture & Live Automation Trigger -->
+      <section id="lead-capture" class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="px-6 py-5 border-b border-slate-200 bg-slate-50/70">
+          <h2 class="font-semibold text-slate-900 text-base">Book a Discovery Call / Inquiry</h2>
+          <p class="text-xs text-slate-500 mt-1">
+            Submitting triggers instant lead scoring, AI confirmation, and admin alert automation.
+          </p>
+        </div>
+
+        <form id="lead-form" class="p-6 space-y-4" novalidate>
+          <div>
+            <label for="full_name" class="block text-xs font-semibold text-slate-700 mb-1">Full Name *</label>
+            <input id="full_name" name="full_name" type="text" required placeholder="e.g., Aarav Sharma"
+              class="w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-indigo-500" />
+            <p class="field-error text-xs text-rose-600 mt-1 hidden" data-error-for="full_name"></p>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label for="email" class="block text-xs font-semibold text-slate-700 mb-1">Work / Personal Email *</label>
+              <input id="email" name="email" type="email" required placeholder="aarav@example.com"
+                class="w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-indigo-500" />
+              <p class="field-error text-xs text-rose-600 mt-1 hidden" data-error-for="email"></p>
+            </div>
+            <div>
+              <label for="phone" class="block text-xs font-semibold text-slate-700 mb-1">Phone (Optional)</label>
+              <input id="phone" name="phone" type="tel" placeholder="+91 98765 43210"
+                class="w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-indigo-500" />
+              <p class="field-error text-xs text-rose-600 mt-1 hidden" data-error-for="phone"></p>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label for="company" class="block text-xs font-semibold text-slate-700 mb-1">Company / College</label>
+              <input id="company" name="company" type="text" placeholder="e.g., Horizon Retail"
+                class="w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-indigo-500" />
+            </div>
+            <div>
+              <label for="budget_range" class="block text-xs font-semibold text-slate-700 mb-1">Estimated Budget</label>
+              <select id="budget_range" name="budget_range"
+                class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white focus:border-indigo-500">
+                <option value="Under ₹25,000 ($300)">Under ₹25,000 ($300)</option>
+                <option value="₹50,000 – ₹1,00,000 ($600–$1,200)" selected>₹50,000 – ₹1,00,000 ($600–$1,200)</option>
+                <option value="₹1,00,000+ ($1,200+ / Enterprise)">₹1,00,000+ ($1,200+ / Enterprise)</option>
+                <option value="Training / Internship Cohort">Training / Internship Cohort</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label for="service_interest" class="block text-xs font-semibold text-slate-700 mb-1">Area of Interest *</label>
+            <select id="service_interest" name="service_interest" required
+              class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white focus:border-indigo-500">
+              <option value="AI Customer & Lead Assistant">AI Customer &amp; Lead Assistant</option>
+              <option value="Business Workflow Automation">Business Workflow Automation</option>
+              <option value="Custom LLM & RAG System">Custom LLM &amp; RAG System</option>
+              <option value="AI & LLM Engineering Track (8 Weeks)">AI &amp; LLM Engineering Track (8 Weeks)</option>
+              <option value="Full-Stack Automation Bootcamp (6 Weeks)">Full-Stack Automation Bootcamp (6 Weeks)</option>
+            </select>
+          </div>
+
+          <div>
+            <label for="message" class="block text-xs font-semibold text-slate-700 mb-1">Project or Learning Goal *</label>
+            <textarea id="message" name="message" rows="3" required minlength="10"
+              placeholder="Briefly describe what you want to automate or learn..."
+              class="w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-indigo-500"></textarea>
+            <p class="field-error text-xs text-rose-600 mt-1 hidden" data-error-for="message"></p>
+          </div>
+
+          <div id="lead-form-alert" class="hidden rounded-lg px-4 py-3 text-sm"></div>
+
+          <button id="lead-submit-btn" type="submit"
+            class="w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm shadow-sm transition disabled:opacity-50">
+            Submit Inquiry &amp; Trigger Automation
+          </button>
+        </form>
+
+        <!-- Live Automation Result Panel -->
+        <div id="automation-result-box" class="hidden mx-6 mb-6 rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold uppercase tracking-wider text-emerald-800">Automation Executed</span>
+            <span id="automation-priority-badge" class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-white text-emerald-700 border border-emerald-200"></span>
+          </div>
+          <p id="automation-welcome-text" class="text-sm text-slate-800 leading-relaxed"></p>
+          <ul id="automation-steps-list" class="space-y-1.5 text-xs text-slate-700 pt-2 border-t border-emerald-200/80"></ul>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="border-t border-slate-200 bg-white mt-auto">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+      <span>Codenixia AI-Powered Business Automation Assistant — Round-1 Assessment MVP</span>
+      <div class="flex items-center gap-4">
+        <a href="/health" target="_blank" class="hover:text-slate-800">Health Check</a>
+        <a href="/admin" class="hover:text-slate-800 font-medium text-indigo-600">Admin Console</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/static/js/app.js"></script>
+</body>
+</html>
