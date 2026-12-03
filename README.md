@@ -1,7 +1,7 @@
 # Codenixia AI-Powered Business Automation Assistant
 
 A full-stack AI assistant, lead capture, automated qualification/notification workflow, and protected SaaS Admin Dashboard built for the **Codenixia Round-1 AI/LLM/Automation Internship Assessment**.
-**Check it live:** Click here([https://leadpulse-ai-27e2.onrender.com/])
+**Check it live:** (Click here)[https://leadpulse-ai-27e2.onrender.com/]
 
 ## Features (All 6 Mandatory Modules)
 
