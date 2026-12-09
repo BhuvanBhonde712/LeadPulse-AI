@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 import smtplib
 from email.message import EmailMessage
 from typing import Any
@@ -46,26 +47,39 @@ def score_and_classify_lead(
     return score, priority
 
 
-def _send_email_notification(lead: dict[str, Any], welcome_text: str) -> dict[str, Any]:
-    """Send email via Resend/Brevo HTTPS API (cloud-friendly), SMTP (local), or logged simulation."""
-    subject = f"[Codenixia Lead - {lead['priority']}] {lead['full_name']} ({lead['service_interest']})"
-    body = (
-        f"New lead captured in Codenixia AI Business Assistant\n"
-        f"--------------------------------------------------\n"
-        f"Name: {lead['full_name']}\n"
-        f"Email: {lead['email']}\n"
-        f"Phone: {lead.get('phone') or 'N/A'}\n"
-        f"Company: {lead.get('company') or 'N/A'}\n"
-        f"Interest: {lead['service_interest']}\n"
-        f"Budget: {lead.get('budget_range') or 'Not specified'}\n"
-        f"Lead Score: {lead['lead_score']}/100 ({lead['priority']} Priority)\n"
-        f"Message:\n{lead['message']}\n\n"
-        f"Auto-generated Welcome Reply Sent to User:\n{welcome_text}\n"
-    )
+def _email_result(
+    *, status: str, channel: str, summary: str, payload: dict[str, Any]
+) -> dict[str, Any]:
+    return {"status": status, "channel": channel, "summary": summary, "payload": payload}
 
-    # 1. Resend HTTPS API (works on Render Free Tier)
-    if settings.resend_api_key and settings.admin_notify_email:
+
+def _send_via_configured_provider(
+    recipient: str,
+    subject: str,
+    text_body: str,
+    html_body: str | None = None,
+    *,
+    simulated_label: str = "email",
+) -> dict[str, Any]:
+    """Send one message to an arbitrary recipient, preferring Resend, Brevo, then SMTP."""
+    recipient = (recipient or "").strip()
+    if not recipient:
+        return _email_result(
+            status="failed",
+            channel="email",
+            summary="Email recipient is missing.",
+            payload={"error": "missing_recipient"},
+        )
+
+    display_name = recipient
+    from_email = settings.smtp_from_email or settings.smtp_username or "onboarding@resend.dev"
+
+    # Resend takes priority when configured.
+    if settings.resend_api_key:
         try:
+            content: dict[str, Any] = {"text": text_body}
+            if html_body:
+                content["html"] = html_body
             resp = requests.post(
                 "https://api.resend.com/emails",
                 headers={
@@ -74,37 +88,47 @@ def _send_email_notification(lead: dict[str, Any], welcome_text: str) -> dict[st
                 },
                 json={
                     "from": "Codenixia Assistant <onboarding@resend.dev>",
-                    "to": [settings.admin_notify_email],
+                    "to": [recipient],
                     "subject": subject,
-                    "text": body,
+                    **content,
                 },
                 timeout=15,
             )
             if resp.status_code < 300:
-                return {
-                    "status": "success",
-                    "channel": "email_resend",
-                    "summary": f"Sent Resend email alert to {settings.admin_notify_email} for {lead['full_name']}.",
-                    "payload": {"recipient": settings.admin_notify_email, "subject": subject},
-                }
-            return {
-                "status": "failed",
-                "channel": "email_resend",
-                "summary": f"Resend API failed (HTTP {resp.status_code}) for {lead['full_name']}.",
-                "payload": {"error": resp.text[:250]},
-            }
+                return _email_result(
+                    status="success",
+                    channel="email_resend",
+                    summary=f"Sent Resend email to {recipient}.",
+                    payload={"recipient": recipient, "subject": subject},
+                )
+            return _email_result(
+                status="failed",
+                channel="email_resend",
+                summary=f"Resend API failed (HTTP {resp.status_code}) for {recipient}.",
+                payload={"error": resp.text[:250]},
+            )
         except Exception as exc:
-            return {
-                "status": "failed",
-                "channel": "email_resend",
-                "summary": f"Resend request failed for {lead['full_name']}: {type(exc).__name__}",
-                "payload": {"error": str(exc)[:250]},
-            }
+            return _email_result(
+                status="failed",
+                channel="email_resend",
+                summary=f"Resend request failed for {recipient}: {type(exc).__name__}.",
+                payload={"error": str(exc)[:250]},
+            )
 
-    # 2. Brevo HTTPS API (works on Render Free Tier)
-    if settings.brevo_api_key and settings.admin_notify_email:
+    # Brevo is the second choice.
+    if settings.brevo_api_key:
         sender_email = settings.smtp_from_email or settings.smtp_username or settings.admin_notify_email
+        if not sender_email:
+            return _email_result(
+                status="failed",
+                channel="email_brevo",
+                summary=f"Brevo sender address is missing for {recipient}.",
+                payload={"error": "missing_sender"},
+            )
         try:
+            message: dict[str, Any] = {"textContent": text_body}
+            if html_body:
+                message["htmlContent"] = html_body
             resp = requests.post(
                 "https://api.brevo.com/v3/smtp/email",
                 headers={
@@ -113,80 +137,175 @@ def _send_email_notification(lead: dict[str, Any], welcome_text: str) -> dict[st
                 },
                 json={
                     "sender": {"name": "Codenixia Assistant", "email": sender_email},
-                    "to": [{"email": settings.admin_notify_email}],
+                    "to": [{"email": recipient}],
                     "subject": subject,
-                    "textContent": body,
+                    **message,
                 },
                 timeout=15,
             )
             if resp.status_code < 300:
-                return {
-                    "status": "success",
-                    "channel": "email_brevo",
-                    "summary": f"Sent Brevo email alert to {settings.admin_notify_email} for {lead['full_name']}.",
-                    "payload": {"recipient": settings.admin_notify_email, "subject": subject},
-                }
-            return {
-                "status": "failed",
-                "channel": "email_brevo",
-                "summary": f"Brevo API failed (HTTP {resp.status_code}) for {lead['full_name']}.",
-                "payload": {"error": resp.text[:250]},
-            }
+                return _email_result(
+                    status="success",
+                    channel="email_brevo",
+                    summary=f"Sent Brevo email to {recipient}.",
+                    payload={"recipient": recipient, "subject": subject},
+                )
+            return _email_result(
+                status="failed",
+                channel="email_brevo",
+                summary=f"Brevo API failed (HTTP {resp.status_code}) for {recipient}.",
+                payload={"error": resp.text[:250]},
+            )
         except Exception as exc:
-            return {
-                "status": "failed",
-                "channel": "email_brevo",
-                "summary": f"Brevo request failed for {lead['full_name']}: {type(exc).__name__}",
-                "payload": {"error": str(exc)[:250]},
-            }
+            return _email_result(
+                status="failed",
+                channel="email_brevo",
+                summary=f"Brevo request failed for {recipient}: {type(exc).__name__}.",
+                payload={"error": str(exc)[:250]},
+            )
 
-    # 3. Standard SMTP (for local development or paid servers)
-    if not (
-        settings.smtp_host.strip()
-        and settings.smtp_username.strip()
-        and settings.smtp_password.strip()
-        and settings.admin_notify_email.strip()
-    ):
-        return {
-            "status": "simulated",
-            "channel": "email_smtp",
-            "summary": (
-                f"Simulated admin email notification (no email credentials set) "
-                f"for {lead['full_name']} [{lead['priority']} priority, score {lead['lead_score']}]."
-            ),
-            "payload": {
-                "recipient": settings.admin_notify_email or "admin@codenixia.local (not configured)",
-                "subject": subject,
-                "preview": body[:240],
-            },
-        }
+    # SMTP is the final configured provider. Credentials absent means dry-run simulation.
+    smtp_host = (settings.smtp_host or "").strip()
+    smtp_username = (settings.smtp_username or "").strip()
+    smtp_password = (settings.smtp_password or "").strip()
+    if not (smtp_host and smtp_username and smtp_password):
+        return _email_result(
+            status="simulated",
+            channel="email_smtp",
+            summary=f"Simulated {simulated_label} email (no email credentials set) to {recipient}.",
+            payload={"recipient": recipient, "subject": subject, "preview": text_body[:240]},
+        )
 
     try:
         msg = EmailMessage()
         msg["Subject"] = subject
-        msg["From"] = settings.smtp_from_email or settings.smtp_username
-        msg["To"] = settings.admin_notify_email
-        msg.set_content(body)
+        msg["From"] = settings.smtp_from_email or smtp_username
+        msg["To"] = recipient
+        msg.set_content(text_body)
+        if html_body:
+            msg.add_alternative(html_body, subtype="html")
 
-        with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=15) as server:
+        with smtplib.SMTP(smtp_host, settings.smtp_port, timeout=15) as server:
             if settings.smtp_use_tls:
                 server.starttls()
-            server.login(settings.smtp_username, settings.smtp_password)
+            server.login(smtp_username, smtp_password)
             server.send_message(msg)
 
-        return {
-            "status": "success",
-            "channel": "email_smtp",
-            "summary": f"Sent SMTP lead alert to {settings.admin_notify_email} for {lead['full_name']}.",
-            "payload": {"recipient": settings.admin_notify_email, "subject": subject},
-        }
+        return _email_result(
+            status="success",
+            channel="email_smtp",
+            summary=f"Sent SMTP email to {recipient}.",
+            payload={"recipient": recipient, "subject": subject},
+        )
     except Exception as exc:
-        return {
-            "status": "failed",
-            "channel": "email_smtp",
-            "summary": f"SMTP delivery failed for {lead['full_name']}: {type(exc).__name__}",
-            "payload": {"error": str(exc)[:250]},
-        }
+        return _email_result(
+            status="failed",
+            channel="email_smtp",
+            summary=f"SMTP delivery failed for {recipient}: {type(exc).__name__}.",
+            payload={"error": str(exc)[:250]},
+        )
+
+
+def _send_admin_email_notification(
+    lead: dict[str, Any], welcome_text: str
+) -> dict[str, Any]:
+    """Send the detailed lead notification to the configured administrator."""
+    recipient = (settings.admin_notify_email or "").strip()
+    subject = f"[Codenixia Lead - {lead['priority']}] {lead['full_name']} ({lead['service_interest']})"
+    body = (
+        "New lead captured in Codenixia AI Business Assistant\n"
+        "--------------------------------------------------\n"
+        f"Name: {lead['full_name']}\n"
+        f"Email: {lead['email']}\n"
+        f"Phone: {lead.get('phone') or 'N/A'}\n"
+        f"Company: {lead.get('company') or 'N/A'}\n"
+        f"Interest: {lead['service_interest']}\n"
+        f"Budget: {lead.get('budget_range') or 'Not specified'}\n"
+        f"Lead Score: {lead['lead_score']}/100 ({lead['priority']} Priority)\n"
+        f"Message:\n{lead['message']}\n\n"
+        f"Auto-generated Welcome Reply:\n{welcome_text}\n"
+    )
+    if not recipient:
+        return _email_result(
+            status="simulated",
+            channel="email_smtp",
+            summary=(
+                f"Simulated admin email notification (no admin recipient configured) "
+                f"for {lead['full_name']} [{lead['priority']} priority, score {lead['lead_score']}]."
+            ),
+            payload={
+                "recipient": "admin@codenixia.local (not configured)",
+                "subject": subject,
+                "preview": body[:240],
+            },
+        )
+    result = _send_via_configured_provider(
+        recipient, subject, body, simulated_label="admin notification"
+    )
+    if result["status"] == "success":
+        result["summary"] = f"Sent {result['channel']} lead alert to {recipient} for {lead['full_name']}."
+    return result
+
+
+def _build_customer_welcome_email(
+    lead: dict[str, Any], welcome_text: str
+) -> tuple[str, str, str]:
+    """Return subject, plain-text and branded HTML customer email content."""
+    name = str(lead.get("full_name") or "there")
+    service = str(lead.get("service_interest") or "our services")
+    safe_name = html.escape(name, quote=True)
+    safe_service = html.escape(service, quote=True)
+    safe_welcome = html.escape(str(welcome_text or ""), quote=True)
+    safe_welcome = safe_welcome.replace("\r\n", "\n").replace("\r", "\n").replace("\n", "<br>\n")
+
+    subject = "Thank you for contacting Codenixia"
+    text_body = (
+        f"Hi {name},\n\n"
+        f"Thank you for your interest in Codenixia and {service}.\n\n"
+        f"{welcome_text}\n\n"
+        "Our team has received your inquiry and will review your requirements. "
+        "A member of our team will follow up with you.\n\n"
+        "Best regards,\nCodenixia Team"
+    )
+    html_body = f"""<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+<body style="margin:0;padding:0;background-color:#f3f5f9;font-family:Arial,Helvetica,sans-serif;color:#172033;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#f3f5f9;padding:32px 12px;">
+    <tr><td align="center">
+      <table role="presentation" width="600" cellspacing="0" cellpadding="0" style="width:100%;max-width:600px;background:#ffffff;border-radius:12px;overflow:hidden;">
+        <tr><td style="background:#13294b;padding:24px 32px;color:#ffffff;font-size:20px;font-weight:bold;">Codenixia</td></tr>
+        <tr><td style="padding:32px;line-height:1.6;">
+          <h1 style="margin:0 0 18px;font-size:24px;color:#13294b;">Thank you for reaching out</h1>
+          <p style="margin:0 0 16px;">Hi {safe_name},</p>
+          <p style="margin:0 0 16px;">Thank you for your interest in Codenixia and <strong>{safe_service}</strong>. We have received your inquiry.</p>
+          <div style="margin:20px 0;padding:18px;background:#f3f6fb;border-left:4px solid #3973c6;border-radius:4px;">{safe_welcome}</div>
+          <h2 style="font-size:17px;color:#13294b;margin:24px 0 8px;">What happens next?</h2>
+          <p style="margin:0 0 16px;">Our team will review your requirements and a team member will follow up with you.</p>
+          <p style="margin:24px 0 0;">Best regards,<br><strong>Codenixia Team</strong></p>
+        </td></tr>
+        <tr><td style="padding:16px 32px;background:#f8f9fc;color:#647086;font-size:12px;">This is an automated confirmation of your inquiry to Codenixia.</td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>"""
+    return subject, text_body, html_body
+
+
+def _send_customer_welcome_email(
+    lead: dict[str, Any], welcome_text: str
+) -> dict[str, Any]:
+    """Send a customer-facing confirmation independently of the admin notification."""
+    recipient = (lead.get("email") or "").strip()
+    subject, text_body, html_body = _build_customer_welcome_email(lead, welcome_text)
+    return _send_via_configured_provider(
+        recipient,
+        subject,
+        text_body,
+        html_body,
+        simulated_label="customer welcome",
+    )
 
 
 def _send_webhook_notification(lead: dict[str, Any]) -> dict[str, Any] | None:
@@ -262,17 +381,29 @@ def run_lead_automation_workflow(
     )
     executed_steps.append(welcome_log)
 
-    email_result = _send_email_notification(lead, welcome["message"])
-    email_log = db.create_automation_log(
+    admin_email_result = _send_admin_email_notification(lead, welcome["message"])
+    admin_email_log = db.create_automation_log(
         lead_id=lead["id"],
         trigger_event=trigger_event,
         workflow_name="Admin Email Alert",
-        channel=email_result["channel"],
-        status=email_result["status"],
-        summary=email_result["summary"],
-        payload=email_result["payload"],
+        channel=admin_email_result["channel"],
+        status=admin_email_result["status"],
+        summary=admin_email_result["summary"],
+        payload=admin_email_result["payload"],
     )
-    executed_steps.append(email_log)
+    executed_steps.append(admin_email_log)
+
+    customer_email_result = _send_customer_welcome_email(lead, welcome["message"])
+    customer_email_log = db.create_automation_log(
+        lead_id=lead["id"],
+        trigger_event=trigger_event,
+        workflow_name="Customer Welcome Email",
+        channel=customer_email_result["channel"],
+        status=customer_email_result["status"],
+        summary=customer_email_result["summary"],
+        payload=customer_email_result["payload"],
+    )
+    executed_steps.append(customer_email_log)
 
     webhook_result = _send_webhook_notification(lead)
     if webhook_result:
